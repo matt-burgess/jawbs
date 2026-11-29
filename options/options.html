@@ -3,9 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Jawbs · Settings</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" />
+    <link rel="stylesheet" href="../assets/fonts/ui-fonts.css" />
     <link rel="stylesheet" href="../styles/job-copilot.css" />
     <link rel="stylesheet" href="options.css" />
   </head>
@@ -232,6 +230,55 @@
                 </label>
                 <button id="saveDocSettings" class="jc-btn" data-variant="primary" data-size="sm" type="button">Save</button>
                 <span id="docSettingsStatus" class="jc-footnote"></span>
+              </div>
+            </section>
+
+            <section class="options-section">
+              <div class="section-head">
+                <h2>Resume template</h2>
+                <p class="jc-footnote">Classic is the single-column layout. Masthead has a dark banner with your name,
+                  headline and contact links, serif headings, and an optional photo. Both are real selectable text in
+                  reading order, so applicant systems parse them the same. These choices save as soon as you change them.</p>
+              </div>
+              <div class="jc-btn-row" style="align-items:center;gap:var(--jc-3)">
+                <fieldset class="tpl-pick">
+                  <legend>Template</legend>
+                  <label class="tpl-card">
+                    <input type="radio" name="docTemplate" value="classic" />
+                    <span class="tpl-thumb tpl-thumb--classic" aria-hidden="true">
+                      <i class="n"></i><i class="t"></i><i class="c"></i>
+                      <i class="h"></i><i class="l"></i><i class="l s"></i>
+                      <i class="h"></i><i class="r"></i><i class="l"></i><i class="l"></i><i class="l s"></i>
+                      <i class="h"></i><i class="r"></i><i class="l"></i><i class="l s"></i>
+                    </span>
+                    <span class="tpl-name">Classic</span>
+                    <span class="tpl-desc">One column, centered name, blue headings.</span>
+                  </label>
+                  <label class="tpl-card">
+                    <input type="radio" name="docTemplate" value="masthead" />
+                    <span class="tpl-thumb tpl-thumb--masthead" aria-hidden="true">
+                      <b class="band"><u></u><em><i class="n"></i><i class="t"></i><i class="c"></i></em></b>
+                      <span class="body"><i class="h"></i><i class="l"></i><i class="l s"></i>
+                      <i class="h"></i><i class="g"></i><i class="g"></i>
+                      <i class="h"></i><i class="r"></i><i class="l"></i><i class="l"></i><i class="l s"></i></span>
+                    </span>
+                    <span class="tpl-name">Masthead</span>
+                    <span class="tpl-desc">Dark banner with your photo, serif headings, gold accents.</span>
+                  </label>
+                </fieldset>
+                <label class="toggle-row"><input id="docShowHeadshot" type="checkbox" /> <span>Show my photo (Masthead)</span></label>
+                <label>Photo
+                  <select id="docPhotoTreatment" class="jc-select" data-size="sm">
+                    <option value="color">Color</option>
+                    <option value="grayscale">Grayscale</option>
+                  </select>
+                </label>
+              </div>
+              <div class="jc-btn-row" style="align-items:center;gap:var(--jc-3);margin-top:var(--jc-2)">
+                <img id="headshotPreview" alt="" width="56" height="56" style="border-radius:50%;object-fit:cover" hidden />
+                <label class="jc-btn" data-size="sm">Choose photo<input id="headshotFile" type="file" accept="image/*" hidden /></label>
+                <button id="headshotClear" class="jc-btn" data-variant="ghost" data-size="sm" type="button">Remove photo</button>
+                <span id="headshotStatus" class="jc-footnote"></span>
               </div>
             </section>
           </div>

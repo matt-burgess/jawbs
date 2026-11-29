@@ -500,17 +500,6 @@
   window.addEventListener('hashchange', () => scheduleRecognize(200));
   window.addEventListener('popstate', () => scheduleRecognize(200));
 
-  // Patch pushState/replaceState — Google uses them to switch cards
-  // without firing hashchange/popstate.
-  for (const method of ['pushState', 'replaceState']) {
-    const orig = history[method];
-    history[method] = function (...args) {
-      const r = orig.apply(this, args);
-      scheduleRecognize(200);
-      return r;
-    };
-  }
-
   // Initial pass after page settles.
   scheduleRecognize(1500);
 })();

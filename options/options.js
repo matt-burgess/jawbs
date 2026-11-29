@@ -25,7 +25,7 @@ import {
   setContactEmail,
   getApplicationProfile, setApplicationProfile,
   getCompanySiteLookupEnabled, setCompanySiteLookupEnabled,
-  getShowSearchBar, getShowCosts, setJawbarDisplay,
+  getShowSearchBar, getShowCosts, setJawbarDisplay, getHeadshot, setHeadshot,
   getStrictFacts, setStrictFacts, getDocumentSettings, setDocumentSettings,
   getContactPhone,
   setContactPhone,
@@ -351,9 +351,15 @@ els.saveLocalModel.addEventListener('click', async () => {
 async function downloadSetupScript(filename) {
   const url = chrome.runtime.getURL(`assets/setup/${filename}`);
   const response = await fetch(url);
-  const text = await response.text();
+  // Only this extension may call Ollama, not every extension and local
+  // web page (the old chrome-extension://* wildcard).
+  const text = (await response.text()).replaceAll('__JAWBS_ORIGIN__', OWN_ORIGIN);
   downloadBlob(filename, text, 'text/plain');
 }
+const OWN_ORIGIN = `chrome-extension://${chrome.runtime.id}`;
+document.querySelectorAll('.setup-guide__code').forEach((pre) => {
+  pre.textContent = pre.textContent.replaceAll('chrome-extension://*', OWN_ORIGIN);
+});
 els.dlSetupMac.addEventListener('click', () => downloadSetupScript('setup-ollama-mac.sh'));
 els.dlSetupWin.addEventListener('click', () => downloadSetupScript('setup-ollama-win.ps1'));
 els.dlSetupLinux.addEventListener('click', () => downloadSetupScript('setup-ollama-linux.sh'));
@@ -740,12 +746,43 @@ async function loadDocSettings() {
   els.docPageLimit.value = String(d.pageLimit);
   els.docPaper.value = d.paper;
   els.docLetterTone.value = d.letterTone;
+  document.querySelector(`input[name="docTemplate"][value="${d.template}"]`).checked = true;
+  els.docShowHeadshot.checked = d.showHeadshot;
+  els.docPhotoTreatment.value = d.photoTreatment;
+  paintHeadshot().catch(() => {});
 }
-els.saveDocSettings.addEventListener('click', async () => {
-  const v = els.docPageLimit.value;
-  await setDocumentSettings({ pageLimit: v === 'none' ? 'none' : Number(v), paper: els.docPaper.value, letterTone: els.docLetterTone.value });
-  flash(els.docSettingsStatus, 'Saved.');
+
+async function paintHeadshot() {
+  const url = await getHeadshot();
+  els.headshotPreview.hidden = !url;
+  if (url) els.headshotPreview.src = url;
+}
+// Scaled to 400px square (cropped from the middle) so it stays small in storage.
+els.headshotFile.addEventListener('change', async () => {
+  const file = els.headshotFile.files[0];
+  if (!file) return;
+  try {
+    const bmp = await createImageBitmap(file);
+    const side = Math.min(bmp.width, bmp.height);
+    const c = Object.assign(document.createElement('canvas'), { width: 400, height: 400 });
+    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 400, 400);
+    await setHeadshot(c.toDataURL('image/jpeg', 0.85));
+    await paintHeadshot();
+    flash(els.headshotStatus, 'Saved.');
+  } catch { flash(els.headshotStatus, 'Could not read that image.'); }
+  els.headshotFile.value = '';
 });
+els.headshotClear.addEventListener('click', async () => { await setHeadshot(''); await paintHeadshot(); flash(els.headshotStatus, 'Removed.'); });
+async function saveDocSettings(statusEl = els.docSettingsStatus) {
+  const v = els.docPageLimit.value;
+  await setDocumentSettings({ pageLimit: v === 'none' ? 'none' : Number(v), paper: els.docPaper.value, letterTone: els.docLetterTone.value, template: document.querySelector('input[name="docTemplate"]:checked')?.value || 'classic', showHeadshot: els.docShowHeadshot.checked, photoTreatment: els.docPhotoTreatment.value });
+  flash(statusEl, 'Saved.');
+}
+els.saveDocSettings.addEventListener('click', () => saveDocSettings());
+// The template choices save as soon as they change; they have no Save button of their own.
+for (const n of [...document.querySelectorAll('input[name="docTemplate"]'), els.docShowHeadshot, els.docPhotoTreatment]) {
+  n.addEventListener('change', () => saveDocSettings(els.headshotStatus));
+}
 
 async function loadStrictFacts() {
   els.strictFacts.checked = await getStrictFacts();
@@ -884,7 +921,7 @@ async function loadActivity() {
     allActivity = r?.entries || [];
     renderActivity();
   } catch (e) {
-    els.activityList.innerHTML = `<p class="jc-footnote">Failed to load activity: ${e.message}</p>`;
+    els.activityList.innerHTML = `<p class="jc-footnote">Failed to load activity: ${escapeHtml(e.message)}</p>`;
   }
 }
 

@@ -20,7 +20,7 @@
     const link = document.createElement('link');
     link.id = 'jawbar-flyout-fonts';
     link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;700&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;700&display=swap';
+    link.href = chrome.runtime.getURL('assets/fonts/ui-fonts.css');
     document.head.append(link);
   }
 

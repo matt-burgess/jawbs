@@ -1340,6 +1340,17 @@ function renderAskChips() {
 
 // ---------- Fit ----------
 
+// The track-record line re-reads the archive; once a minute is plenty
+// (renderFitCard runs on every job update).
+let trackJobsPromise = null;
+function trackJobs() {
+  if (!trackJobsPromise) {
+    trackJobsPromise = send('list-jobs');
+    setTimeout(() => { trackJobsPromise = null; }, 60_000);
+  }
+  return trackJobsPromise;
+}
+
 function renderFitCard(record) {
   const out = els.fitOutput;
   out.innerHTML = '';
@@ -1418,7 +1429,7 @@ function renderFitCard(record) {
   // archive, filled in once the list loads.
   const track = h('p', { class: 'jc-prose jc-track', hidden: true });
   out.append(track);
-  send('list-jobs').then((res) => {
+  trackJobs().then((res) => {
     const line = trackRecordLine(res?.data || [], r.fitScore);
     if (line) { track.textContent = line; track.hidden = false; }
   }).catch(() => {});
@@ -2450,7 +2461,15 @@ async function runAnalysis(button, errorEl, msgType, payload, onSuccess) {
       errorEl.textContent = e.message;
       // The cards that hold errorEl are not on the Jawb tab; say it here.
       els.stepError.hidden = false;
-      els.stepError.textContent = `${STEP_LABEL[MSG_STEP[msgType]] || 'That step'} failed: ${e.message}`;
+      els.stepError.textContent = `${STEP_LABEL[MSG_STEP[msgType]] || 'That step'} failed: ${e.message} `;
+      // Key, billing and setup errors name the Settings tab that fixes them.
+      const tab = /Settings → (AI|You)/.exec(e.message)?.[1]?.toLowerCase();
+      if (tab) {
+        els.stepError.append(h('button', {
+          class: 'jc-btn', 'data-size': 'sm', type: 'button',
+          onClick: () => chrome.tabs.create({ url: chrome.runtime.getURL(`options/options.html?tab=${tab}`) }),
+        }, 'Open settings'));
+      }
     }
   } finally {
     noteAnalysisEnd(jobId, msgType);
@@ -2659,9 +2678,22 @@ function paintApply(job, st, accent) {
     class: 'jc-btn', 'data-size': 'sm', ...(accent ? { 'data-variant': 'primary' } : {}),
     href: `https://www.google.com/search?q=${encodeURIComponent(q)}`, target: '_blank', rel: 'noopener noreferrer',
     title: "Google search for '[Company] Careers - [Jawb Title]'. It often lands directly on the same role on the company's own careers site.",
-    onClick: () => {
-      // The tab Chrome opens next gets the Jawbs kit (service worker).
-      chrome.storage.session.set({ 'kit.pending': Date.now() }).catch(() => {});
+    onClick: (e) => {
+      e.preventDefault();
+      // The kit card needs https://*/*, an optional permission. Chrome only
+      // shows the prompt inside a click, so ask here, before any await.
+      chrome.permissions.request({ origins: ['https://*/*'] }).catch(() => false).then(async (granted) => {
+        const tab = await chrome.tabs.create({ url: open.href });
+        if (!granted) return; // the tab still opens, just without the card
+        const kit = (await chrome.storage.local.get('ui.kit'))['ui.kit'];
+        if (!kit) return;
+        await chrome.storage.session.set({ [`kit.${tab.id}`]: kit });
+        // If the first page finished loading before kit.<id> landed, the
+        // worker skipped it; inject now (kit.js ignores a second injection).
+        if ((await chrome.tabs.get(tab.id)).status === 'complete') {
+          chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/kit.js'] }).catch(() => {});
+        }
+      });
       // Tells the application autofill whose application the next tab is.
       chrome.storage.local.set({ 'ui.applyClick': { jobId: String(job.jobId), title: p.title || '', company: p.company || '', at: Date.now() } }).catch(() => {});
       if (job.status && huntStageIndex(job.status) < 2 && !TERMINAL_STATES.has(status)) setJobStatus('applied', 'Opened the corp site');

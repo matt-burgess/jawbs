@@ -28,6 +28,8 @@ personal-data.json
 *-export-*.json
 jawboard-export*.json
 job-thresher-export*.json
+jawb-backup-*.json
+jawb-export*.csv
 scratch/
 notes/
 

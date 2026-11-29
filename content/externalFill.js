@@ -106,7 +106,14 @@
   if (/(^|\.)linkedin\.com$/.test(location.hostname)) return;
   const { fieldKey, yesNoKey, buildValues, pickOption } = await import(chrome.runtime.getURL('lib/applicationFill.js'));
   const FILL_ID = 'jc-fill-application';
-  const visible = (el) => el.getClientRects().length > 0;
+  // Honeypot fields (opacity 0, hidden, 1px) don't count as visible, so
+  // personal data never lands in a field the user can't see.
+  const visible = (el) => {
+    if (!el.checkVisibility) return el.getClientRects().length > 0;
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 4 && r.height >= 4;
+  };
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const hintOf = (el) => `${el.name || ''} ${el.id || ''} ${el.getAttribute('data-automation-id') || ''}`;
 
@@ -229,8 +236,11 @@
   // late and multi-step ATSs swap pages in place, so re-check on mutation.
   let refreshTimer = null;
   async function refresh() {
-    const n = (await plan()).length;
     let btn = document.getElementById(FILL_ID);
+    // Most frames (ads, widgets) have no form; skip the storage reads.
+    if (!document.querySelector('input, textarea, select')) { btn?.remove(); return; }
+    const n = (await plan()).length;
+    btn = document.getElementById(FILL_ID);
     if (n < 2) { btn?.remove(); return; }
     if (!btn) {
       btn = document.createElement('button');
@@ -239,7 +249,7 @@
       btn.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:10px 16px;cursor:pointer;'
         + 'background:#22CCEE;color:#041119;border:1px solid #22CCEE;border-radius:3px;'
         + 'font:700 13px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:.02em;box-shadow:0 4px 14px rgba(0,0,0,.3)';
-      btn.addEventListener('click', fill);
+      btn.addEventListener('click', (e) => { if (e.isTrusted) fill(); }); // page scripts can't trigger a fill
       document.body.appendChild(btn);
     }
     // Name the job when this tab followed an Apply click on LinkedIn, so

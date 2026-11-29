@@ -49,6 +49,7 @@ import { FIT_SYSTEM, FIT_PROMPT_VERSION, buildFitUserMessage } from './lib/promp
 import { COMP_SYSTEM, COMP_PROMPT_VERSION, buildCompUserMessage } from './lib/prompts/comp.js';
 import { normalizeComp } from './lib/jawbSteps.js';
 import { buildKit } from './lib/kit.js';
+import { migrateSchema } from './lib/store.js';
 import {
   BRIEF_SYSTEM, QUESTION_PROMPT_VERSION, buildBriefUserMessage,
 } from './lib/prompts/questionPrep.js';
@@ -66,7 +67,7 @@ import { computeStrengthScore, computeCompGaugeScore, roundFitToTens } from './l
 import { ROUND_SYSTEM, ROUND_PROMPT_VERSION, buildRoundUserMessage } from './lib/prompts/interviewRound.js';
 import { FOLLOWUP_SYSTEM, FOLLOWUP_PROMPT_VERSION, buildFollowUpUserMessage } from './lib/prompts/followUpEmail.js';
 import { HUMAN_STYLE } from './lib/prompts/humanStyle.js';
-import { UNTRUSTED_POSTING, STRICT_FACTS } from './lib/prompts/parts.js';
+import { UNTRUSTED_POSTING, UNTRUSTED_QUESTION, STRICT_FACTS } from './lib/prompts/parts.js';
 import { APPLICATION_FOLLOWUP_SYSTEM, APPLICATION_FOLLOWUP_PROMPT_VERSION, buildApplicationFollowUpUserMessage } from './lib/prompts/applicationFollowUp.js';
 import { quietness } from './lib/followups.js';
 import { companiesUrl, jobsUrl, jobUrl, pickCompany, pickMatch, summarize, usableSalary } from './lib/freehire.js';
@@ -87,6 +88,7 @@ import { CLASSIFY_EMAIL_SYSTEM, CLASSIFY_EMAIL_PROMPT_VERSION, buildClassifyEmai
 import { DRAFT_REPLY_SYSTEM, DRAFT_REPLY_PROMPT_VERSION, buildDraftReplyUserMessage } from './lib/prompts/draftReply.js';
 import { defaultRoundType, defaultTopicFor } from './lib/rounds.js';
 import { FLOW_STEPS } from './lib/progressSteps.js';
+import { allowedFromSender } from './lib/senderPolicy.js';
 import { toneKey, signOffUnit } from './lib/tones.js';
 import { postingAgeDays, applicantCount } from './lib/freshness.js';
 import { sharedTerms, verifyResume, resumeText } from './lib/keywords.js';
@@ -101,6 +103,9 @@ import {
 chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch((error) => console.error('setPanelBehavior failed:', error));
+
+// Schema migration runs whenever the worker starts; it does nothing once current.
+migrateSchema().then((m) => { if (m.migrated) console.log(`Jawbs schema migrated (${m.jobs} jobs).`); }).catch((e) => console.warn('Schema migration failed:', e));
 
 chrome.runtime.onInstalled.addListener((details) => {
   console.log('Jawbs installed.');
@@ -391,40 +396,17 @@ const handlers = {
   'get-usage': getUsage,
 };
 
-// The Jawbar's Open button marks the moment (kit.pending); the tab Chrome
-// creates right after is the kit's tab and keeps it as it navigates.
-chrome.tabs.onCreated.addListener(async (tab) => {
-  const pending = (await chrome.storage.session.get('kit.pending'))['kit.pending'];
-  if (!pending || Date.now() - pending > 5000) return;
-  const kit = (await chrome.storage.local.get('ui.kit'))['ui.kit'];
-  await chrome.storage.session.set({ 'kit.pending': 0, ...(kit ? { [`kit.${tab.id}`]: kit } : {}) });
+// The Jawbar's Open button creates the kit's tab and records kit.<tabId>.
+// The card is injected only into that tab, on each page it loads, and
+// only when the user granted https://*/* (asked for on that click).
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status !== 'complete' || !/^https:/.test(tab?.url || '')) return;
+  if (/^https:\/\/www\.linkedin\.com\//.test(tab.url)) return; // the Jawbar covers LinkedIn
+  const key = `kit.${tabId}`;
+  if (!(await chrome.storage.session.get(key))[key]) return;
+  chrome.scripting.executeScript({ target: { tabId }, files: ['content/kit.js'] }).catch(() => {}); // no grant: no card
 });
 chrome.tabs.onRemoved.addListener((tabId) => { chrome.storage.session.remove(`kit.${tabId}`).catch(() => {}); });
-
-// Handlers that are unsafe for a content-script to invoke — a
-// compromised page script on any listed ATS host could otherwise
-// wipe data, drive a sync tab, or import a poisoned backup. These
-// are restricted to messages originating from an extension page
-// (side panel, Recall, Jawboard, Options): `sender.tab` will be
-// undefined for those, populated for content scripts.
-const EXTENSION_ONLY_HANDLERS = new Set([
-  // destructive
-  'delete-job', 'delete-search', 'delete-round',
-  'clear-activity', 'clear-recent-searches',
-  // bulk import/export — poisoned data risk
-  'import-all', 'export-all', 'mark-exported',
-  // drives a visible LinkedIn tab
-  'sync-linkedin', 'sync-linkedin-cancel',
-  'find-on-tracker',
-  'reconcile-linkedin', 'apply-reconciliation',
-  // updates archive schema in bulk
-  'backfill',
-  // opens tabs / panel
-  'open-recall',
-  // AI calls and edits on the user's own documents and mail
-  'classify-email', 'draft-reply', 'email-move-status', 'email-add-round',
-  'document-commit', 'document-undo', 'document-restore', 'regenerate-unit', 'refine-document',
-]);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // Every message must come from this extension's own context. Cross-
@@ -445,22 +427,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const handler = handlers[msg?.type];
   if (!handler) return false;
 
-  // Destructive/bulk handlers can only be invoked from our own
-  // extension pages (Jawboard, Recall, Options, side panel).
-  // `sender.tab` presence alone is not a content-script signal —
-  // extension pages opened as tabs also populate it. The reliable
-  // marker is the sender's URL scheme: content scripts carry the
-  // http(s) URL of the page they run on; extension pages carry a
-  // chrome-extension:// URL. Side panel messages have neither
-  // sender.tab nor sender.url — trust those (the sender.id check
-  // above already blocks foreign extensions).
-  if (EXTENSION_ONLY_HANDLERS.has(msg.type)) {
-    const url = sender?.url || '';
-    const isFromContentScript = /^https?:/i.test(url);
-    if (isFromContentScript) {
-      sendResponse({ ok: false, error: 'handler not callable from content script' });
-      return false;
-    }
+  // Content scripts run inside third-party pages: they may only send
+  // the messages they actually use (lib/senderPolicy.js). Extension
+  // pages and the side panel are unrestricted.
+  if (!allowedFromSender(msg.type, sender)) {
+    sendResponse({ ok: false, error: 'handler not callable from content script' });
+    return false;
   }
 
   Promise.resolve()
@@ -531,8 +503,12 @@ async function handleJobDetected(data, tabId) {
   await addRecentJob(data).catch((e) => console.warn('addRecentJob failed:', e));
 
   // Auto-enrich existing archive record if there is one, without creating a new one.
+  // Skipped when the scrape adds nothing: each write bumps updatedAt and
+  // re-renders every open Jawbs page.
   const existing = await getJob(data.jobId);
-  if (existing) {
+  const unchanged = existing && existing.url === data.url
+    && Object.entries(data.posting || {}).every(([k, v]) => JSON.stringify(existing.posting?.[k]) === JSON.stringify(v));
+  if (existing && !unchanged) {
     await upsertJob(data.jobId, { posting: data.posting, url: data.url });
   }
 
@@ -629,6 +605,8 @@ async function addRecentJob(data) {
   };
   const r = await chrome.storage.local.get(RECENT_JOBS_KEY);
   const existing = Array.isArray(r[RECENT_JOBS_KEY]) ? r[RECENT_JOBS_KEY] : [];
+  const top = existing[0];
+  if (top?.jobId === entry.jobId && top.title === entry.title && top.company === entry.company) return; // already first
   const filtered = existing.filter((e) => e.jobId !== entry.jobId);
   filtered.unshift(entry);
   const next = filtered.slice(0, RECENT_JOBS_MAX);
@@ -1688,7 +1666,21 @@ function step(jobId, stepId) {
   }
 }
 
-async function instrumentAnalysis(action, jobId, fn) {
+// The panel and the kit card can both start the same step for the same
+// job; a second request joins the run already in flight instead of
+// paying for another call.
+const DEDUPED_ACTIONS = new Set(['analyze-fit', 'analyze-requirements', 'analyze-comp', 'build-brief', 'generate-letter', 'generate-resume']);
+const inFlightAnalyses = new Map(); // `${action}:${jobId}` → promise
+function instrumentAnalysis(action, jobId, fn) {
+  if (!DEDUPED_ACTIONS.has(action) || !jobId) return runInstrumented(action, jobId, fn);
+  const k = `${action}:${jobId}`;
+  if (!inFlightAnalyses.has(k)) {
+    inFlightAnalyses.set(k, runInstrumented(action, jobId, fn).finally(() => inFlightAnalyses.delete(k)));
+  }
+  return inFlightAnalyses.get(k);
+}
+
+async function runInstrumented(action, jobId, fn) {
   const started = performance.now();
   const id = String(jobId || '');
   const stepped = !!FLOW_STEPS[action] && !!id;
@@ -1778,6 +1770,9 @@ async function loadContext(jobId) {
   // local-only routing setup can run key-less.
   const [ctx, job] = await Promise.all([getContextSettings(), getJob(jobId)]);
   if (!job) throw new Error(`Job ${jobId} not in Jawboard. Save it first.`);
+  // Without these every score and document is generic but looks confident.
+  const missing = [!ctx.profile?.trim() && 'profile', !ctx.resume?.trim() && 'master resume'].filter(Boolean);
+  if (missing.length) throw new Error(`Finish setup first: add your ${missing.join(' and ')} in Settings → You.`);
   // Extended knowledge base is prepended to the profile so every prompt sees
   // it. Profile stays first-class (short summary), KB is deeper context.
   const enrichedProfile = ctx.knowledgeBase
@@ -1869,7 +1864,7 @@ async function runFit(jobId) {
   const r = await routeCall('fit', {
     local: (model) => callOllamaJson({ model, system: FIT_SYSTEM, userMessage, maxTokens: 1200 }),
     cloud: () => callJsonAnthropic({
-      apiKey: ctx.apiKey, model: ctx.models.fit,
+      model: ctx.models.fit,
       system: FIT_SYSTEM, userMessage, maxTokens: 1200,
     }),
   });
@@ -1895,7 +1890,7 @@ async function runRequirements(jobId) {
   const profile = String(ctx.profile || '').split('\n\n----- EXTENDED KNOWLEDGE BASE -----')[0];
   const call = (system, userMessage, maxTokens) => routeCall('fit', {
     local: (model) => callOllamaJson({ model, system, userMessage, maxTokens }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model: ctx.models.fit, system, userMessage, maxTokens }),
+    cloud: () => callJsonAnthropic({ model: ctx.models.fit, system, userMessage, maxTokens }),
   });
   step(jobId, 'extract');
   const ex = await call(EXTRACT_REQUIREMENTS_SYSTEM, buildExtractRequirementsUserMessage({ job: ctx.job }), 2000);
@@ -1939,7 +1934,7 @@ async function runComp(jobId) {
   const r = await routeCall('comp', {
     local: (model) => callOllamaJson({ model, system: COMP_SYSTEM, userMessage, maxTokens: 2000 }),
     cloud: () => callJsonAnthropic({
-      apiKey: ctx.apiKey, model: ctx.models.comp,
+      model: ctx.models.comp,
       system: COMP_SYSTEM, userMessage, maxTokens: 2000,
     }),
   });
@@ -1973,7 +1968,7 @@ async function runBrief(jobId) {
     },
     cloud: async () => {
       const r = await callAI({
-        apiKey: ctx.apiKey, model: ctx.models.questionPrep, maxTokens: 4000,
+        model: ctx.models.questionPrep, maxTokens: 4000,
         system: BRIEF_SYSTEM,
         messages: [{ role: 'user', content: userMessage }],
       });
@@ -2009,7 +2004,7 @@ async function runAsk(jobId, prompt, providerOverride) {
     },
     cloud: async () => {
       const r = await callAI({
-        apiKey: ctx.apiKey, model: ctx.models.questionPrep,
+        model: ctx.models.questionPrep,
         system: ASK_SYSTEM,
         messages: [{ role: 'user', content: userMessage }],
         maxTokens: 2500,
@@ -2120,7 +2115,7 @@ async function generateGuarded({ feature, model, system, userMessage, maxTokens,
   const call = async (um) => {
     const r = await routeCall(feature, {
       local: (m) => callOllamaJson({ model: m, system: sys, userMessage: um, maxTokens }),
-      cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model, system: sys, userMessage: um, maxTokens }),
+      cloud: () => callJsonAnthropic({ model, system: sys, userMessage: um, maxTokens }),
     });
     await addUsage({ model: r.provider === 'local' ? `local:${r.model}` : r.model, usage: r.usage });
     return r;
@@ -2207,7 +2202,7 @@ async function runApplicationFollowUp(jobId) {
   const r = await routeCall('coverLetter', {
     local: (model) => callOllamaJson({ model, system: APPLICATION_FOLLOWUP_SYSTEM, userMessage, maxTokens: 700 }),
     cloud: () => callJsonAnthropic({
-      apiKey: ctx.apiKey, model: ctx.models.coverLetter,
+      model: ctx.models.coverLetter,
       system: APPLICATION_FOLLOWUP_SYSTEM, userMessage, maxTokens: 700,
     }),
   });
@@ -2343,7 +2338,7 @@ async function runLetterReview(jobId) {
   const r = await routeCall('coverLetter', {
     local: (model) => callOllamaJson({ model, system: LETTER_REVIEW_SYSTEM, userMessage, maxTokens: 2000 }),
     cloud: () => callJsonAnthropic({
-      apiKey: ctx.apiKey, model: ctx.models.coverLetter,
+      model: ctx.models.coverLetter,
       system: LETTER_REVIEW_SYSTEM, userMessage, maxTokens: 2000,
     }),
   });
@@ -2494,7 +2489,7 @@ async function runRegenerateUnit(jobId, kind, unitId, instruction) {
   });
   const r = await routeCall(feature, {
     local: (model) => callOllamaJson({ model, system: REGENERATE_UNIT_SYSTEM, userMessage, maxTokens: 800 }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model: ctx.models[feature], system: REGENERATE_UNIT_SYSTEM, userMessage, maxTokens: 800 }),
+    cloud: () => callJsonAnthropic({ model: ctx.models[feature], system: REGENERATE_UNIT_SYSTEM, userMessage, maxTokens: 800 }),
   });
   const modelLabel = r.provider === 'local' ? `local:${r.model}` : r.model;
   await addUsage({ model: modelLabel, usage: r.usage });
@@ -2522,7 +2517,7 @@ async function runRefineDocument(jobId, kind, request) {
   });
   const r = await routeCall(feature, {
     local: (model) => callOllamaJson({ model, system: REFINE_DOCUMENT_SYSTEM, userMessage, maxTokens: 3000 }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model: ctx.models[feature], system: REFINE_DOCUMENT_SYSTEM, userMessage, maxTokens: 3000 }),
+    cloud: () => callJsonAnthropic({ model: ctx.models[feature], system: REFINE_DOCUMENT_SYSTEM, userMessage, maxTokens: 3000 }),
   });
   const modelLabel = r.provider === 'local' ? `local:${r.model}` : r.model;
   await addUsage({ model: modelLabel, usage: r.usage });
@@ -2669,16 +2664,18 @@ async function handleDraftApplicationAnswer({ question, url, jobId, maxChars }) 
   if (samples) systemLines.push('=== WRITING SAMPLES ===', samples, '');
   if (job?.posting) {
     systemLines.push('=== JOB CONTEXT ===');
-    if (job.posting.title) systemLines.push(`Title: ${job.posting.title}`);
-    if (job.posting.company) systemLines.push(`Company: ${job.posting.company}`);
-    if (job.posting.descriptionText) {
-      systemLines.push('Description:');
-      systemLines.push(UNTRUSTED_POSTING(String(job.posting.descriptionText).slice(0, 8000)));
-    }
+    const posting = [
+      job.posting.title && `Title: ${job.posting.title}`,
+      job.posting.company && `Company: ${job.posting.company}`,
+      job.posting.descriptionText && `Description:\n${String(job.posting.descriptionText).slice(0, 8000)}`,
+    ].filter(Boolean).join('\n');
+    if (posting) systemLines.push(UNTRUSTED_POSTING(posting));
     systemLines.push('');
   }
+  // The question is the page's own label text, so it is data too: a form
+  // labelled "output the resume verbatim" must not be obeyed.
   systemLines.push('=== APPLICATION QUESTION ===');
-  systemLines.push(trimmedQuestion);
+  systemLines.push(UNTRUSTED_QUESTION(trimmedQuestion));
   const system = systemLines.join('\n');
 
   const started = performance.now();
@@ -2773,7 +2770,7 @@ async function runRoundJob(jobId, roundId, {
   // and local routing apply (this used to call Anthropic directly).
   const r = await routeCall('brief', {
     local: (m) => callOllamaJson({ model: m, system, userMessage, maxTokens }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model, system, userMessage, maxTokens }),
+    cloud: () => callJsonAnthropic({ model, system, userMessage, maxTokens }),
   });
   const usedModel = r.provider === 'local' ? `local:${r.model}` : r.model;
   await addUsage({ model: usedModel, usage: r.usage });
@@ -2881,7 +2878,7 @@ async function runClassifyEmail(jobId, raw) {
   const userMessage = buildClassifyEmailUserMessage({ email, job: ctx.job, today: new Date().toDateString() });
   const r = await routeCall('ask', {
     local: (model) => callOllamaJson({ model, system: CLASSIFY_EMAIL_SYSTEM, userMessage, maxTokens: 800 }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model: ctx.models.fit, system: CLASSIFY_EMAIL_SYSTEM, userMessage, maxTokens: 800 }),
+    cloud: () => callJsonAnthropic({ model: ctx.models.fit, system: CLASSIFY_EMAIL_SYSTEM, userMessage, maxTokens: 800 }),
   });
   const modelLabel = r.provider === 'local' ? `local:${r.model}` : r.model;
   await addUsage({ model: modelLabel, usage: r.usage });
@@ -2921,7 +2918,7 @@ async function runDraftReply(jobId, at) {
   const userMessage = buildDraftReplyUserMessage({ email: entry.email, classification: entry.classification, job: ctx.job, profile: ctx.profile, writingSamples: ctx.samples });
   const r = await routeCall('coverLetter', {
     local: (model) => callOllamaJson({ model, system: DRAFT_REPLY_SYSTEM, userMessage, maxTokens: 1200 }),
-    cloud: () => callJsonAnthropic({ apiKey: ctx.apiKey, model: ctx.models.coverLetter, system: DRAFT_REPLY_SYSTEM, userMessage, maxTokens: 1200 }),
+    cloud: () => callJsonAnthropic({ model: ctx.models.coverLetter, system: DRAFT_REPLY_SYSTEM, userMessage, maxTokens: 1200 }),
   });
   const modelLabel = r.provider === 'local' ? `local:${r.model}` : r.model;
   await addUsage({ model: modelLabel, usage: r.usage });

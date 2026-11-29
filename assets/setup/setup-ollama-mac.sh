@@ -24,7 +24,7 @@ echo "==> Starting Ollama service..."
 brew services start ollama >/dev/null 2>&1 || true
 
 echo "==> Setting OLLAMA_ORIGINS so the browser extension can call the API..."
-ORIGINS="chrome-extension://*,http://localhost:*,brave://*"
+ORIGINS="__JAWBS_ORIGIN__"
 # Set for the current session (takes effect after next ollama start)
 launchctl setenv OLLAMA_ORIGINS "$ORIGINS"
 # Persist across reboots by writing it into the LaunchAgent plist.

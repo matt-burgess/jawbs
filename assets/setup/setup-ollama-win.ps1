@@ -24,7 +24,7 @@ if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host "==> Setting OLLAMA_ORIGINS for the browser extension (User scope)..."
-[Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "chrome-extension://*,http://localhost:*,brave://*", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "__JAWBS_ORIGIN__", "User")
 
 Write-Host "==> Waiting for Ollama to accept connections..."
 $timeout = 30

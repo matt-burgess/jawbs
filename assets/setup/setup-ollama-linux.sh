@@ -20,13 +20,13 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ollama 2>
   sudo mkdir -p /etc/systemd/system/ollama.service.d
   sudo tee /etc/systemd/system/ollama.service.d/override.conf >/dev/null <<'EOF'
 [Service]
-Environment="OLLAMA_ORIGINS=chrome-extension://*,http://localhost:*,brave://*"
+Environment="OLLAMA_ORIGINS=__JAWBS_ORIGIN__"
 EOF
   sudo systemctl daemon-reload
   sudo systemctl restart ollama
 else
   echo "    systemd not detected; export OLLAMA_ORIGINS in your shell profile:"
-  echo "    export OLLAMA_ORIGINS=\"chrome-extension://*,http://localhost:*,brave://*\""
+  echo "    export OLLAMA_ORIGINS=\"__JAWBS_ORIGIN__\""
 fi
 
 echo "==> Waiting for Ollama to accept connections..."

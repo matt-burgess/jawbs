@@ -25,6 +25,7 @@
   const FALLBACK_DESC_WARN = 8000;
 
   let lastJobId = null;
+  let lastSentSig = '';          // last job-detected payload, minus timestamps
   let lastTrackerFingerprint = '';
   let pendingTrackerFingerprint = '';   // seen once, waiting for a second matching pass
   let lastTrackerSent = null;           // { stage, ids:Set } of the last list reported
@@ -137,9 +138,10 @@
 
   function htmlToText(html) {
     if (!html) return null;
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    return (div.innerText || div.textContent || '').trim();
+    // DOMParser builds an inert document: no image loads or onerror
+    // handlers fire from the posting's markup.
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return (doc.body?.textContent || '').trim();
   }
 
   function formatSalary(baseSalary) {
@@ -2205,6 +2207,11 @@
       + ' div[class*="jobs-search-results__list-item"]'
     ) || el.closest('div');
   }
+  // Jobs not in the archive get no badge, so without this every observer
+  // tick asked the worker about them again.
+  // ponytail: fixed 30s retry, so a job archived elsewhere badges up to 30s late.
+  const undecoratedAt = new Map();
+  const UNDECORATED_RETRY_MS = 30_000;
   async function injectListingDecorations() {
     // Collect EVERY (container, jobId) pair on the page. LinkedIn's
     // tracker renders each job in two DOM containers (an expanded card
@@ -2274,7 +2281,10 @@
         if (!card.contains(stray)) stray.remove();
       }
       const existing = card.querySelector(`.jc-decorate-badge[data-jobid="${jobId}"]`);
-      if (!existing) { needs.push([card, jobId]); continue; }
+      if (!existing) {
+        if (Date.now() - (undecoratedAt.get(jobId) || 0) > UNDECORATED_RETRY_MS) needs.push([card, jobId]);
+        continue;
+      }
       // Guard against LinkedIn virtualization moving DOM out from under
       // an existing badge — re-inject fresh if it's detached.
       if (existing.parentElement === card || card.contains(existing)) continue;
@@ -2297,7 +2307,7 @@
     let injected = 0;
     for (const [card, jobId] of needs) {
       const data = decorations[jobId];
-      if (!data) continue;
+      if (!data) { undecoratedAt.set(jobId, Date.now()); continue; }
       const badge = buildDecorationBadge(jobId, data);
       if (!badge) continue;
       if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
@@ -2355,7 +2365,13 @@
       if (!data) return;
       const isNew = data.jobId !== lastJobId;
       lastJobId = data.jobId;
-      chrome.runtime.sendMessage({ type: 'job-detected', data, isNew }).catch(() => {});
+      // Every observer tick lands here; send only when something changed.
+      // capturedAt/updatedAt are stamped per scrape, so they're left out.
+      const sig = JSON.stringify(data, (k, v) => (k === 'capturedAt' || k === 'updatedAt' ? undefined : v));
+      if (isNew || sig !== lastSentSig) {
+        lastSentSig = sig;
+        chrome.runtime.sendMessage({ type: 'job-detected', data, isNew }).catch(() => {});
+      }
       if (!suppressInjections) {
         // Clean up any leftover launch-button from earlier extension
         // versions that used to inject a floating "Open in Jawb

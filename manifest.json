@@ -26,6 +26,10 @@
     "http://localhost:11434/*",
     "https://freehire.me/*"
   ],
+  "optional_host_permissions": ["https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://www.linkedin.com https://freehire.me http://localhost:11434"
+  },
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"
@@ -39,12 +43,6 @@
     {
       "matches": ["https://www.linkedin.com/*"],
       "js": ["content/fin.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": ["https://*/*"],
-      "exclude_matches": ["https://www.linkedin.com/*"],
-      "js": ["content/kit.js"],
       "run_at": "document_idle"
     },
     {
@@ -95,7 +93,8 @@
         "assets/jawboard.png", "assets/shark-fin-swim.png",
         "assets/shark-great-white.png", "assets/shark-tiger.png",
         "assets/shark-bull.png", "assets/shark-mako.png",
-        "assets/shark-nurse.png", "assets/shark-pygmy.png"
+        "assets/shark-nurse.png", "assets/shark-pygmy.png",
+        "assets/fonts/ui-fonts.css", "assets/fonts/*.woff2"
       ],
       "matches": ["https://www.linkedin.com/*"]
     },

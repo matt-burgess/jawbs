@@ -37,29 +37,6 @@ async function load() {
       console.warn('[Jawboard] MISMATCH: index has', indexCount, 'ids but', jobs.length, 'records loaded — some records are orphaned in the index');
     }
 
-    // Diagnostic dump of raw storage — user reported "0 jobs" on Jawboard
-    // while the sidebar's count says >0. Log the raw index and a sample of
-    // job records so we can see whether the index is populated but records
-    // are missing, or vice versa.
-    try {
-      const raw = await chrome.storage.local.get(null);
-      const jobKeys = Object.keys(raw).filter((k) => k.startsWith('job.'));
-      const indexRaw = raw['jobs.index'];
-      console.info('[Jawboard] raw storage — jobs.index length:', Array.isArray(indexRaw) ? indexRaw.length : `(not array: ${typeof indexRaw})`);
-      console.info('[Jawboard] raw storage — job.* keys count:', jobKeys.length);
-      if (jobKeys.length > 0 && jobs.length === 0) {
-        console.warn('[Jawboard] Storage has', jobKeys.length, 'job.* records but list-jobs returned 0 — index/records desync. Sample record:', raw[jobKeys[0]]);
-      }
-      if (Array.isArray(indexRaw) && jobKeys.length > 0 && jobs.length === 0) {
-        // Try rebuilding: any job.<id> key that isn't in index gets appended.
-        const inIndex = new Set(indexRaw.map(String));
-        const orphanIds = jobKeys.map((k) => k.slice(4)).filter((id) => !inIndex.has(id));
-        console.warn('[Jawboard] orphan job.* records not in index:', orphanIds.length, orphanIds.slice(0, 5));
-      }
-    } catch (diagE) {
-      console.warn('[Jawboard] diagnostic dump failed:', diagE);
-    }
-
     els.count.textContent = `${jobs.length} jawb${jobs.length === 1 ? '' : 's'} in your boat`
       + (indexCount != null && indexCount !== jobs.length ? ` (index says ${indexCount})` : '');
     els.emptyState.hidden = jobs.length > 0;
@@ -864,7 +841,8 @@ function applyUrlFilters() {
   } catch { /* malformed URL — ignore */ }
 }
 
-els.search.addEventListener('input', () => render());
+let searchTimer = null;
+els.search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 150); });
 // "/" jumps focus to the search box, like GitHub / Slack / Notion. Guarded
 // so it doesn't fire when the user is already typing in any input.
 document.addEventListener('keydown', (e) => {
@@ -1171,7 +1149,9 @@ els.exportCsv.addEventListener('click', () => {
 });
 
 function csvEscape(v) {
-  const s = (v == null ? '' : String(v));
+  let s = (v == null ? '' : String(v));
+  // A scraped title like "=HYPERLINK(...)" must not run as a spreadsheet formula.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

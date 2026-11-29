@@ -1,4 +1,7 @@
 import { safeExternalUrl } from '../lib/store.js';
+
+// A stored URL that is safe to link (http/https), else ''.
+const linkable = (u) => (safeExternalUrl(u) === '#' ? '' : u);
 import { initQuickFill } from '../lib/contactFill.js';
 import { normalizeStatus, statusLabel } from '../lib/statuses.js';
 import { derivePeople, relationshipTags, relationshipTone } from '../lib/people.js';
@@ -91,7 +94,7 @@ function render() {
   // just the company when the title is missing; hidden with no company
   // to search against.
   const site = job.companySite?.status === 'match' ? job.companySite.match : null;
-  if (site?.url && !site.closedAt) {
+  if (linkable(site?.url) && !site.closedAt) {
     // Found on the employer's own careers site (freehire.me lookup).
     els.corpSiteSearch.href = site.url;
     els.corpSiteSearch.firstChild.textContent = 'Open on company site';
@@ -900,7 +903,7 @@ function renderFitReadout() {
       h('strong', {}, 'Analyze'),
       ' on the Career Fit card.',
     ));
-    if (job.url) {
+    if (linkable(job.url)) {
       els.fitReadout.append(h('a', {
         class: 'jc-btn', 'data-variant': 'primary', 'data-size': 'sm',
         href: job.url, target: '_blank', rel: 'noopener',
@@ -982,7 +985,7 @@ function renderCompReadout() {
       h('strong', {}, 'Analyze'),
       ' on the Compensation card.',
     ));
-    if (job.url) {
+    if (linkable(job.url)) {
       els.compReadout.append(h('a', {
         class: 'jc-btn', 'data-variant': 'primary', 'data-size': 'sm',
         href: job.url, target: '_blank', rel: 'noopener',
@@ -1047,10 +1050,11 @@ function renderCompReadout() {
 // upgrade won't be linked until that job is re-scraped.
 function renderPersonName(name, profileUrl) {
   const label = name || '(unnamed)';
-  if (!profileUrl) return h('strong', {}, label);
+  const safeUrl = linkable(profileUrl);
+  if (!safeUrl) return h('strong', {}, label);
   return h('a', {
     class: 'person-link',
-    href: profileUrl, target: '_blank', rel: 'noopener noreferrer',
+    href: safeUrl, target: '_blank', rel: 'noopener noreferrer',
     title: `Open ${label}'s LinkedIn profile`,
   }, label,
     // LinkedIn mark — same treatment as recent-jawbs so it's obvious

@@ -1,7 +1,7 @@
 /* Resume PDF layout — matches the user's target design:
    - Centered name + tagline + contact header
    - ALL CAPS section titles in brand blue with horizontal rule under
-   - Role: bold title + right-aligned dates on top row; italic company+location on second row
+   - Role: bold title + right-aligned muted dates on top row; bold company + light location on second row
    - Bullets: real HTML lists, tight line-height, left-aligned
    - Earlier Experience: compact one-line role entries
    - Education: bold degree + school on same line, no year (ageism avoidance)
@@ -40,83 +40,83 @@ main {
 /* Fallback text body (used by cover letters that pass raw text). */
 .rz-body-text { white-space: pre-wrap; word-break: break-word; }
 
-/* Header block — centered name + tagline + contact. */
-.rz-header { text-align: center; margin: 0 0 14pt 0; }
+/* Visual hierarchy follows how recruiters scan (eye-tracking heatmaps):
+   1 name (26pt/800)  2 headline + section heads (12.5pt/600, 11pt/700 caps)
+   3 company, role title, metrics in bullets (bold, 10.5-11pt)
+   4 everything else: 10.5pt regular, dates and locations muted. */
+.rz-header { text-align: center; margin: 0 0 12pt 0; }
 .rz-name {
-  font-size: 24pt;
-  font-weight: 700;
-  color: #1a1a1a;
-  margin: 0 0 2pt 0;
-  letter-spacing: 0.2pt;
+  font-size: 26pt;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #111;
+  margin: 0 0 3pt 0;
+  letter-spacing: 0.3pt;
 }
 .rz-tagline {
-  font-size: 11pt;
-  color: #333;
-  margin: 0 0 2pt 0;
+  font-size: 12.5pt;
+  font-weight: 600;
+  color: #2d4a7a;
+  margin: 0 0 3pt 0;
 }
 .rz-contact {
   font-size: 10pt;
-  color: #333;
+  color: #444;
   margin: 0;
 }
 .rz-contact a { color: inherit; text-decoration: none; }
 
-/* Section headers — ALL CAPS in brand blue, underlined. */
 .rz-section-head {
-  font-size: 10.5pt;
+  font-size: 11pt;
   font-weight: 700;
   color: #2d4a7a;
-  letter-spacing: 0.8pt;
+  letter-spacing: 0.9pt;
   text-transform: uppercase;
-  margin: 10pt 0 4pt 0;
+  margin: 11pt 0 4pt 0;
   padding-bottom: 2pt;
   border-bottom: 0.8pt solid #2d4a7a;
 }
 
-/* Summary paragraph just under its heading. */
 .rz-summary { margin: 0 0 6pt 0; }
 
-/* Experience entry — title+dates row then company+location italic. */
-.rz-role { margin: 6pt 0 2pt 0; }
+/* Metrics inside bullets (lib/metricMarks.js). */
+.rz-num { font-weight: 700; color: #111; }
+
+/* Experience entry: title + dates row, then company + location. */
+.rz-role { margin: 7pt 0 2pt 0; }
 .rz-role__head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 12pt;
-  font-weight: 700;
-  font-size: 10.5pt;
 }
-.rz-role__title { flex: 1 1 auto; }
-.rz-role__dates { flex: 0 0 auto; font-weight: 700; }
-.rz-role__sub {
-  font-style: italic;
-  color: #333;
-  font-size: 10pt;
-  margin: 0;
-}
+.rz-role__title { flex: 1 1 auto; font-size: 11pt; font-weight: 700; color: #111; }
+.rz-role__dates { flex: 0 0 auto; font-weight: 400; font-size: 10pt; color: #555; white-space: nowrap; }
+.rz-role__sub { margin: 0; font-size: 10.5pt; }
+.rz-role__company { font-weight: 700; color: #111; }
+.rz-role__loc { font-weight: 400; color: #666; }
 .rz-role ul {
   margin: 2pt 0 0 0;
   padding-left: 16pt;
   list-style: disc outside;
 }
-.rz-role li { margin: 1pt 0; }
+.rz-role li { margin: 1.5pt 0; }
 
-/* Earlier Experience — compact one-liners: title bold, rest plain. */
 .rz-earlier-item {
   margin: 2pt 0;
-  font-size: 10pt;
+  font-size: 10.5pt;
   line-height: 1.4;
 }
-.rz-earlier-item strong { font-weight: 700; }
+.rz-earlier-item strong { font-weight: 700; color: #111; }
 
 /* Certifications — tight bulleted list. */
 .rz-cert-list { margin: 2pt 0 0 0; padding-left: 16pt; list-style: disc outside; }
-.rz-cert-list li { margin: 1pt 0; font-size: 10pt; }
+.rz-cert-list li { margin: 1pt 0; font-size: 10.5pt; }
 
 /* Education — bold degree, plain school. No year. */
 .rz-edu-item {
   margin: 2pt 0;
-  font-size: 10pt;
+  font-size: 10.5pt;
 }
 .rz-edu-item strong { font-weight: 700; }
 
@@ -131,4 +131,67 @@ main {
   /* Keep role entries from splitting across pages when possible. */
   .rz-role { break-inside: avoid-page; }
   .rz-section-head { break-after: avoid-page; }
+}
+
+
+/* ============================================================
+   MASTHEAD TEMPLATE (lib/resumeMasthead.js). Dark banner, DM Serif
+   Display + DM Sans (bundled in assets/fonts), full-bleed sheets.
+   print.js sets --mh-w / --mh-h for the paper and @page margin 0.
+   ============================================================ */
+@font-face { font-family: "DM Serif Display"; font-style: normal; font-weight: 400; src: url("../assets/fonts/dm-serif-display-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Serif Display"; font-style: italic; font-weight: 400; src: url("../assets/fonts/dm-serif-display-italic.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-style: normal; font-weight: 400 700; src: url("../assets/fonts/dm-sans-normal.woff2") format("woff2"); }
+
+main.tpl-masthead {
+  --mh-w: 8.5in; --mh-h: 11in;
+  max-width: none; width: var(--mh-w); min-height: 0; margin: 24px auto; padding: 0;
+  background: #fff; color: #1f2430; box-shadow: none;
+  font: 400 13px/1.45 "DM Sans", system-ui, sans-serif;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.tpl-masthead .mh-page { box-sizing: border-box; min-height: var(--mh-h); display: flex; flex-direction: column; background: #fff; break-after: page; }
+.tpl-masthead .mh-page:last-child { break-after: auto; }
+.mh-banner { background: #232838; color: #fff; padding: 34px 52px 30px; display: grid; grid-template-columns: auto 1fr; gap: 30px; align-items: center; }
+.mh-banner--solo { grid-template-columns: 1fr; }
+.mh-photo { width: 118px; height: 118px; border-radius: 50%; object-fit: cover; border: 3px solid #e6b85c; }
+.mh-photo--gray { filter: grayscale(1); }
+.mh-banner__text { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.mh-banner h1 { font: 400 46px/1 "DM Serif Display", Georgia, serif; letter-spacing: -0.01em; margin: 0; }
+.mh-title { margin: 0; font: italic 400 19px/1.2 "DM Serif Display", Georgia, serif; color: #e6b85c; }
+.mh-contact { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; line-height: 1.5; color: #cfd3dd; }
+.mh-contact a { color: inherit; text-decoration: none; }
+.mh-contact a:hover { text-decoration: underline; }
+.mh-body { padding: 28px 52px 36px; display: flex; flex-direction: column; gap: 20px; flex: 1; }
+.mh-body--two { padding-top: 30px; gap: 22px; }
+.mh-h { display: flex; align-items: center; gap: 12px; margin: 0 0 9px; font: 700 11px/1 "DM Sans", sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #8a5a1c; }
+.mh-rule { flex: 1; height: 1px; background: #dcdfe6; }
+.mh-summary { margin: 0; font-size: 13.5px; line-height: 1.5; color: #1f2430; text-wrap: pretty; }
+.tpl-masthead ul { list-style: none; margin: 0; padding: 0; }
+.tpl-masthead li { position: relative; padding-left: 14px; }
+.tpl-masthead li::before { content: "\2022"; position: absolute; left: 0; color: #8a5a1c; }
+.mh-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 4px 28px; font-size: 12.75px; line-height: 1.4; }
+.mh-role { break-inside: avoid; }
+.mh-roles { display: flex; flex-direction: column; gap: 18px; }
+.mh-roles > .mh-h { margin-bottom: -9px; } /* heading to first role: 9px, not the 18px role gap */
+.mh-role__top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.mh-role h3 { margin: 0; font: 400 18px/1.2 "DM Serif Display", Georgia, serif; }
+.mh-date { font-size: 12px; color: #5b6170; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.mh-role__co { margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: #8a5a1c; }
+.mh-bullets { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.42; text-wrap: pretty; }
+.mh-bullets .rz-num { font-weight: 700; }
+.mh-lines { display: grid; grid-template-columns: 1fr auto; gap: 5px 24px; font-size: 12.75px; line-height: 1.4; }
+.mh-lines li { display: contents; }
+.mh-lines li::before { content: none; }
+.mh-lines li > span:first-child { padding-left: 14px; position: relative; }
+.mh-lines li > span:first-child::before { content: "\2022"; position: absolute; left: 0; color: #8a5a1c; }
+.mh-lines strong { font-weight: 600; }
+.mh-muted { color: #5b6170; }
+.mh-running { background: #232838; color: #cfd3dd; padding: 14px 52px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 12px; }
+.mh-running strong { font: 400 18px/1.2 "DM Serif Display", Georgia, serif; color: #fff; }
+.mh-running__r { display: flex; gap: 18px; }
+.mh-running a { color: inherit; text-decoration: none; }
+.mh-pageno { color: #e6b85c; }
+@media print {
+  main.tpl-masthead { margin: 0; width: auto; }
 }
