@@ -227,7 +227,7 @@ async function renderApiKeyStep(root) {
       <select id="wProvider" class="jc-select">
         <option value="anthropic">Anthropic Claude</option>
         <option value="openai">OpenAI (GPT-4o)</option>
-        <option value="gemini">Google Gemini (2.5 Pro)</option>
+        <option value="gemini">Google Gemini (3.8 Flash)</option>
       </select>
     </div>
     <div class="setup-field">

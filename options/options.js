@@ -5,6 +5,8 @@ import {
   setOpenAIKey,
   getGeminiKey,
   setGeminiKey,
+  getGeminiModel,
+  setGeminiModel,
   getCloudProvider,
   setCloudProvider,
   getModels,
@@ -53,7 +55,7 @@ import {
 import { initQuickFill } from '../lib/contactFill.js';
 import { $, els, send, escapeHtml } from '../lib/pageBoot.js';
 import { DEFAULT_PROFILE, DEFAULT_PREP_QUESTIONS } from '../lib/defaults.js';
-import { DEFAULT_MODELS, MODEL_IDS } from '../lib/models.js';
+import { DEFAULT_MODELS, MODEL_IDS, GEMINI_MODELS } from '../lib/models.js';
 import { estimateCostUsd, formatUsd, MODEL_PRICING } from '../lib/pricing.js';
 import { initPromptModal } from '../lib/onboardingPrompts.js';
 import { profileStrength } from '../lib/profileStrength.js';
@@ -94,6 +96,11 @@ async function loadKey() {
   if (els.apiKey) els.apiKey.value = anthKey;
   if ($('openaiKey')) $('openaiKey').value = openaiKey;
   if ($('geminiKey')) $('geminiKey').value = geminiKey;
+  const gm = $('geminiModel');
+  if (gm) {
+    gm.replaceChildren(...GEMINI_MODELS.map((m) => new Option(m.label, m.id)));
+    gm.value = await getGeminiModel();
+  }
   showProviderKeyInput(provider);
   // Setup guide is Anthropic-only — auto-expand only when Anthropic
   // is active AND its key is missing.
@@ -112,6 +119,11 @@ $('cloudProvider')?.addEventListener('change', async (e) => {
     els.anthropicSetup.hidden = provider !== 'anthropic';
   }
   flash(els.keyStatus, `Switched to ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'}.`);
+});
+
+$('geminiModel')?.addEventListener('change', async (e) => {
+  await setGeminiModel(e.target.value);
+  flash(els.keyStatus, 'Gemini model saved.');
 });
 
 els.saveKey.addEventListener('click', async () => {

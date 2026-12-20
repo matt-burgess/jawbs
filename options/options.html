@@ -486,7 +486,7 @@
                 <select id="cloudProvider" class="jc-select">
                   <option value="anthropic">Anthropic Claude</option>
                   <option value="openai">OpenAI (GPT-4o)</option>
-                  <option value="gemini">Google Gemini (2.5 Pro)</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
               </label>
               <label data-provider-key="anthropic">
@@ -500,6 +500,10 @@
               <label data-provider-key="gemini" hidden>
                 <span>Google Gemini API key</span>
                 <input type="password" id="geminiKey" class="jc-input" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+              </label>
+              <label data-provider-key="gemini" hidden>
+                <span>Gemini model (runs every feature)</span>
+                <select id="geminiModel" class="jc-select"></select>
               </label>
               <div class="jc-btn-row">
                 <button id="saveKey" class="jc-btn" data-variant="primary" data-size="sm" type="button">Save</button>
