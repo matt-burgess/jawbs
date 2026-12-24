@@ -202,6 +202,9 @@ body { background: var(--jc-bg); }
 .jc-recent-tab__fit[data-tone='caution'] { color: var(--jc-caution); background: var(--jc-caution-weak); border-color: var(--jc-caution-line); }
 .jc-recent-tab__fit[data-tone='neg']     { color: var(--jc-neg);     background: var(--jc-neg-weak);     border-color: var(--jc-neg-line); }
 
+.jc-fresh-search { margin: 0; }
+.jc-fresh-search .jc-input, .jc-fresh-search .jc-select { width: 100%; box-sizing: border-box; }
+
 /* Saved-searches tab list — full list of saved LinkedIn searches. */
 .jc-searches-list {
   list-style: none;

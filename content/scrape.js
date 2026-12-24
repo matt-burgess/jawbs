@@ -1857,6 +1857,7 @@
   // Cache the keyword list per page load — refreshed on every scrape tick
   // if the storage changed. Keeps the SW roundtrip off the hot path.
   let cachedNegativeKeywords = null;
+  let cachedDimPromotedApplied = false;
   let cachedNegativeKeywordsAt = 0;
   const NEG_KEYWORD_CACHE_MS = 30_000;
 
@@ -1867,6 +1868,7 @@
     try {
       const r = await chrome.runtime.sendMessage({ type: 'get-negative-keywords' });
       cachedNegativeKeywords = Array.isArray(r?.data) ? r.data : [];
+      cachedDimPromotedApplied = !!r?.dimPromotedApplied;
     } catch {
       cachedNegativeKeywords = [];
     }
@@ -1877,7 +1879,7 @@
   // Storage listener — bust the cache immediately when the user saves a
   // new keyword list, so the filter reacts without waiting for the TTL.
   chrome.storage?.onChanged?.addListener?.((changes, area) => {
-    if (area === 'local' && changes['settings.negativeKeywords']) {
+    if (area === 'local' && (changes['settings.negativeKeywords'] || changes['settings.dimPromotedApplied'])) {
       cachedNegativeKeywords = null;
     }
   });
@@ -1911,7 +1913,7 @@
   async function applyNegativeKeywordFilter() {
     const keywords = await getCachedNegativeKeywords();
     // Empty list → unfilter everything from a prior run.
-    if (!keywords.length) {
+    if (!keywords.length && !cachedDimPromotedApplied) {
       for (const el of document.querySelectorAll(`[${FILTER_MARK}]`)) {
         clearFilterMark(el);
       }
@@ -1922,11 +1924,22 @@
     for (const card of cards) {
       const text = (card.innerText || card.textContent || '').toLowerCase();
       if (!text) continue;
-      const hit = lowered.find((k) => text.includes(k));
+      const hit = lowered.find((k) => text.includes(k)) || (cachedDimPromotedApplied && cardMarker(text));
       const already = card.getAttribute(FILTER_MARK);
       if (hit && !already) markFiltered(card, hit);
       else if (!hit && already) clearFilterMark(card);
     }
+  }
+
+  // LinkedIn's own "Promoted" / "Applied" lines on a card. Whole lines
+  // only, so "Applied Scientist" or "Applied Materials" never match.
+  function cardMarker(text) {
+    for (const l of text.split(/\n+/)) {
+      const t = l.trim();
+      if (t === 'promoted') return 'Promoted';
+      if (/^(✓\s*)?applied(\s*(·|on\b|\d|just now|today|yesterday).*)?$/.test(t)) return 'Applied';
+    }
+    return null;
   }
 
   function markFiltered(card, keyword) {

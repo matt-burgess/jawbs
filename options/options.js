@@ -49,6 +49,8 @@ import {
   setPrepQuestions,
   getNegativeKeywords,
   setNegativeKeywords,
+  getDimPromotedApplied,
+  setDimPromotedApplied,
   getUsage,
   setLastExportAt,
 } from '../lib/store.js';
@@ -480,7 +482,12 @@ async function loadNegativeKeywords() {
   const list = await getNegativeKeywords();
   els.negativeKeywords.value = list.join('\n');
   renderNegativeKeywordCount();
+  els.dimPromotedApplied.checked = await getDimPromotedApplied();
 }
+els.dimPromotedApplied.addEventListener('change', async () => {
+  await setDimPromotedApplied(els.dimPromotedApplied.checked);
+  flash(els.negativeKeywordsStatus, 'Saved.');
+});
 els.negativeKeywords.addEventListener('input', renderNegativeKeywordCount);
 els.saveNegativeKeywords.addEventListener('click', async () => {
   const list = parseNegativeKeywords(els.negativeKeywords.value);

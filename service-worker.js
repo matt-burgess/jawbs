@@ -39,6 +39,7 @@ import {
   clearRecentSearches,
   markSavedSearchRun,
   getNegativeKeywords,
+  getDimPromotedApplied,
   exportAll,
   importAll,
   setLastExportAt,
@@ -239,7 +240,7 @@ const handlers = {
     await markSavedSearchRun(msg.url);
     return { ok: true };
   },
-  'get-negative-keywords': () => getNegativeKeywords().then((data) => ({ ok: true, data })),
+  'get-negative-keywords': async () => ({ ok: true, data: await getNegativeKeywords(), dimPromotedApplied: await getDimPromotedApplied() }),
   'update-follow-state': (msg) => updateFollowState(msg.profileUrl, msg.following, msg.mode),
   'get-follow-map': () => getFollowMap().then((data) => ({ ok: true, data })),
   'generate-master-resume-field': (msg) => runGenerateMasterResume(msg.resumeText),

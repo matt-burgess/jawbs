@@ -1,4 +1,4 @@
-import { getDocumentSettings, getApiKey, getOpenAIKey, getGeminiKey, getCloudProvider, getContactEmail, getContactPhone, getContactLocation, getCompTargets, getApplicationProfile, getCandidateName, getCandidateTagline, getShowSearchBar, getShowCosts, safeExternalUrl, defaultSearchName, condenseKeywords } from '../lib/store.js';
+import { getDocumentSettings, getApiKey, getOpenAIKey, getGeminiKey, getCloudProvider, getContactEmail, getContactPhone, getContactLocation, getCompTargets, getApplicationProfile, getCandidateName, getCandidateTagline, getShowSearchBar, getShowCosts, safeExternalUrl, defaultSearchName, condenseKeywords, freshSearchUrl } from '../lib/store.js';
 import { initQuickFill } from '../lib/contactFill.js';
 import { estimateCostUsd, formatUsd } from '../lib/pricing.js';
 import { normalizeStatus, statusLabel, STATUS_ORDER } from '../lib/statuses.js';
@@ -608,6 +608,46 @@ async function renderSearchesTab() {
   renderSavedSearchesList(saved);
   renderRecentSearchesList(recent);
 }
+
+// Fresh search: LinkedIn's time filter (f_TPR) narrowed to minutes or
+// hours, newest first. The last values are remembered for next time.
+const FRESH_KEY = 'jc.freshSearch';
+try {
+  const last = JSON.parse(localStorage.getItem(FRESH_KEY) || '{}');
+  if (last.keywords) els.freshKeywords.value = last.keywords;
+  if (last.location) els.freshLocation.value = last.location;
+  if (last.seconds) els.freshWindow.value = last.seconds;
+} catch { /* first run */ }
+function freshUrl() {
+  const v = { keywords: els.freshKeywords.value, location: els.freshLocation.value, seconds: els.freshWindow.value };
+  try { localStorage.setItem(FRESH_KEY, JSON.stringify(v)); } catch { /* not needed */ }
+  return freshSearchUrl(v);
+}
+els.freshSearch.addEventListener('submit', (e) => {
+  e.preventDefault();
+  chrome.tabs.create({ url: freshUrl() });
+});
+// Signed-out LinkedIn still honours the time filter. Opening a private
+// window needs "Allow in Private" for the extension; without it, copy
+// the link for the user to paste.
+els.freshPrivate.addEventListener('click', async () => {
+  const url = freshUrl();
+  try { await chrome.windows.create({ url, incognito: true }); els.freshStatus.textContent = ''; }
+  catch {
+    try { await navigator.clipboard.writeText(url); els.freshStatus.textContent = 'Link copied. Open a private window (⌘⇧N) and paste it.'; }
+    catch { els.freshStatus.textContent = 'Could not open a private window or copy the link.'; }
+  }
+});
+els.freshSave.addEventListener('click', async () => {
+  const url = freshUrl();
+  const name = prompt('Name this search:', defaultSearchName(url));
+  if (name === null) return;
+  try {
+    await send('save-search', { name: name || defaultSearchName(url), url });
+    await renderSearchesTab();
+    refreshTabBadges().catch(() => {});
+  } catch (err) { els.freshStatus.textContent = `Save failed: ${err.message}`; }
+});
 
 // A saved search is "stale" if it's never been run OR the last run
 // was more than 24 hours ago. Callout is hidden entirely when there

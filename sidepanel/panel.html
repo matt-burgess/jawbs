@@ -120,6 +120,31 @@
             <ul id="staleNudgeList" class="jc-searches-list"></ul>
           </div>
 
+          <form id="freshSearch" class="jc-tab-pane__group jc-fresh-search">
+            <h3 class="jc-tab-pane__h">Fresh search</h3>
+            <input id="freshKeywords" class="jc-input" type="text" placeholder="Job title, e.g. Director of Engineering" aria-label="Job title" />
+            <input id="freshLocation" class="jc-input" type="text" placeholder="Location, e.g. United States" aria-label="Location" />
+            <div class="jc-btn-row">
+              <select id="freshWindow" class="jc-select" aria-label="Posted within">
+                <option value="900">Posted in the last 15 minutes</option>
+                <option value="1800">Last 30 minutes</option>
+                <option value="3600" selected>Last hour</option>
+                <option value="7200">Last 2 hours</option>
+                <option value="14400">Last 4 hours</option>
+                <option value="21600">Last 6 hours</option>
+                <option value="43200">Last 12 hours</option>
+                <option value="86400">Last 24 hours</option>
+                <option value="604800">Last week</option>
+              </select>
+            </div>
+            <div class="jc-btn-row">
+              <button class="jc-btn" data-variant="primary" data-size="sm" type="submit">Search</button>
+              <button id="freshPrivate" class="jc-btn" data-size="sm" type="button" title="Logged-out search in a private window. LinkedIn's AI search can ignore the time filter while you're signed in.">Private window</button>
+              <button id="freshSave" class="jc-btn" data-size="sm" type="button">Save</button>
+            </div>
+            <span id="freshStatus" class="jc-footnote" role="status"></span>
+          </form>
+
           <div class="jc-tab-pane__group">
             <h3 class="jc-tab-pane__h">Saved</h3>
             <div id="searchesEmpty" class="jc-footnote" hidden>No saved searches yet. Save one from the on-page pill on any LinkedIn /jobs/search page.</div>
