@@ -462,7 +462,7 @@
           </nav>
 
           <p class="tab-intro">
-            Two providers, one jawb. <strong>Cloud (Anthropic)</strong> handles anything you don't
+            Two providers, one jawb. <strong>Cloud</strong> (Claude, OpenAI, Gemini, OpenRouter, GitHub Models or Groq) handles anything you don't
             route locally and is the fallback when Ollama fails. <strong>Local (Ollama)</strong>
             is opt-in per feature: great for routine tasks, keeps tokens off your bill.
           </p>
@@ -472,7 +472,7 @@
                ============================================================ -->
           <div class="settings-group" id="ai-cloud" data-group="cloud">
             <div class="settings-group__head">
-              <h3 class="settings-group__title">Cloud provider: Anthropic</h3>
+              <h3 class="settings-group__title">Cloud provider</h3>
               <span class="settings-group__hint">Required. Handles everything not routed locally.</span>
             </div>
 
@@ -484,33 +484,25 @@
               </div>
               <label>
                 <span>Provider</span>
-                <select id="cloudProvider" class="jc-select">
-                  <option value="anthropic">Anthropic Claude</option>
-                  <option value="openai">OpenAI (GPT-4o)</option>
-                  <option value="gemini">Google Gemini</option>
-                </select>
+                <select id="cloudProvider" class="jc-select"></select>
               </label>
-              <label data-provider-key="anthropic">
-                <span>Anthropic API key</span>
-                <input type="password" id="apiKey" class="jc-input" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+              <label>
+                <span id="providerKeyLabel">API key</span>
+                <input type="password" id="providerKey" class="jc-input" autocomplete="off" spellcheck="false" />
               </label>
-              <label data-provider-key="openai" hidden>
-                <span>OpenAI API key</span>
-                <input type="password" id="openaiKey" class="jc-input" placeholder="sk-…" autocomplete="off" spellcheck="false" />
-              </label>
-              <label data-provider-key="gemini" hidden>
-                <span>Google Gemini API key</span>
-                <input type="password" id="geminiKey" class="jc-input" placeholder="AIza…" autocomplete="off" spellcheck="false" />
-              </label>
-              <label data-provider-key="gemini" hidden>
-                <span>Gemini model (runs every feature)</span>
-                <select id="geminiModel" class="jc-select"></select>
+              <label id="providerModelRow">
+                <span>Model (runs every feature)</span>
+                <input id="providerModel" class="jc-input" list="providerModelList" autocomplete="off" spellcheck="false" />
+                <datalist id="providerModelList"></datalist>
               </label>
               <div class="jc-btn-row">
                 <button id="saveKey" class="jc-btn" data-variant="primary" data-size="sm" type="button">Save</button>
+                <button id="testKey" class="jc-btn" data-size="sm" type="button">Test key &amp; load models</button>
                 <button id="revealKey" class="jc-btn" data-size="sm" type="button">Show</button>
-                <span id="keyStatus" class="jc-footnote"></span>
+                <a id="providerKeyLink" class="jc-btn" data-variant="ghost" data-size="sm" target="_blank" rel="noopener">Get a key ↗</a>
+                <span id="keyStatus" class="jc-footnote" role="status"></span>
               </div>
+              <p class="jc-footnote">Claude Pro/Max and ChatGPT plans can't be used here: Anthropic's terms forbid it, and ChatGPT plans include no API. Setup lists the free options.</p>
 
               <!-- Setup walkthrough — auto-expanded when no key present. -->
               <details id="anthropicSetup" class="setup-guide">
@@ -551,7 +543,7 @@
             <section class="options-section">
               <div class="section-head">
                 <h2>Model per feature <span class="section-tag">advanced</span></h2>
-                <p class="jc-footnote">Which Anthropic model ID runs each cloud feature. Cost vs quality trade-off.</p>
+                <p class="jc-footnote">Which Claude model runs each feature when Anthropic is your provider. Cost vs quality trade-off.</p>
               </div>
               <div class="model-grid" id="modelGrid"></div>
               <div class="jc-btn-row">
@@ -787,7 +779,6 @@ sudo systemctl restart ollama
               <!-- "Show welcome page" hidden — the welcome page is now
                    just a landing for first-time installations. Kept in
                    the DOM so options.js still finds it for wiring. -->
-              <button id="openWelcome" class="jc-btn" data-size="sm" type="button" hidden>Show welcome page</button>
             </div>
           </section>
 

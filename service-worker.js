@@ -1,5 +1,5 @@
 import { callAnthropic, extractText } from './lib/anthropic.js';
-import { callAI } from './lib/aiRouter.js';
+import { callAI, getActiveCloudKey, listProviderModels } from './lib/aiRouter.js';
 import { callJsonAnthropic } from './lib/json.js';
 import {
   getModels,
@@ -118,6 +118,16 @@ chrome.runtime.onInstalled.addListener((details) => {
     chrome.tabs.create({ url: chrome.runtime.getURL('welcome/setup.html') })
       .catch((e) => console.warn('Setup wizard open failed:', e));
   }
+  // Installed before free Gemini setup existed and still no key: show the
+  // AI step once after this update.
+  if (details?.reason === 'update') {
+    (async () => {
+      const { aiSetupNudged } = await chrome.storage.local.get('aiSetupNudged');
+      if (aiSetupNudged || await getActiveCloudKey()) return;
+      await chrome.storage.local.set({ aiSetupNudged: true });
+      await chrome.tabs.create({ url: chrome.runtime.getURL('welcome/setup.html#ai') });
+    })().catch((e) => console.warn('AI setup nudge failed:', e));
+  }
 });
 chrome.runtime.onStartup?.addListener?.(reinjectContentScripts);
 
@@ -176,6 +186,7 @@ const autoEnrichedThisSession = new Set();
 
 const handlers = {
   'diagnostic': runDiagnostic,
+  'list-models': async (msg) => ({ ok: true, data: await listProviderModels(msg.provider) }),
   'ollama-status': runOllamaStatus,
   'get-usage-daily': (msg) => getDailyUsage(msg.days || 14).then((data) => ({ ok: true, data })),
   'get-activity': (msg) => getActivity({ limit: msg.limit }).then((entries) => ({ ok: true, entries })),

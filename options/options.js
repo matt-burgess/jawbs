@@ -1,12 +1,8 @@
 import {
-  getApiKey,
-  setApiKey,
-  getOpenAIKey,
-  setOpenAIKey,
-  getGeminiKey,
-  setGeminiKey,
-  getGeminiModel,
-  setGeminiModel,
+  getProviderKey,
+  setProviderKey,
+  getProviderModel,
+  setProviderModel,
   getCloudProvider,
   setCloudProvider,
   getModels,
@@ -57,7 +53,8 @@ import {
 import { initQuickFill } from '../lib/contactFill.js';
 import { $, els, send, escapeHtml } from '../lib/pageBoot.js';
 import { DEFAULT_PROFILE, DEFAULT_PREP_QUESTIONS } from '../lib/defaults.js';
-import { DEFAULT_MODELS, MODEL_IDS, GEMINI_MODELS } from '../lib/models.js';
+import { DEFAULT_MODELS, MODEL_IDS, providerInfo } from '../lib/models.js';
+import { providerOptions, testProviderKey } from '../lib/providerSetup.js';
 import { estimateCostUsd, formatUsd, MODEL_PRICING } from '../lib/pricing.js';
 import { initPromptModal } from '../lib/onboardingPrompts.js';
 import { profileStrength } from '../lib/profileStrength.js';
@@ -71,84 +68,52 @@ const flash = (el, text, ms = 2000) => { el.textContent = text; setTimeout(() =>
 // writes ALL currently-typed keys (so switching providers doesn't
 // lose the key you just typed for a different one).
 
-function providerKeyInputId(provider) {
-  if (provider === 'openai') return 'openaiKey';
-  if (provider === 'gemini') return 'geminiKey';
-  return 'apiKey';
-}
-function showProviderKeyInput(provider) {
-  document.querySelectorAll('[data-provider-key]').forEach((el) => {
-    el.hidden = el.dataset.providerKey !== provider;
-  });
-  // Reset any reveal state whenever we swap.
-  const input = $(providerKeyInputId(provider));
-  if (input) input.type = 'password';
-  const btn = $('revealKey');
-  if (btn) btn.textContent = 'Show';
-}
+// The provider picker shows one key field and, for non-Anthropic
+// providers, the model every feature runs on (Anthropic uses the
+// per-feature models below).
+els.cloudProvider.replaceChildren(...providerOptions());
 
 async function loadKey() {
-  const [provider, anthKey, openaiKey, geminiKey] = await Promise.all([
-    getCloudProvider(),
-    getApiKey(),
-    getOpenAIKey(),
-    getGeminiKey(),
-  ]);
-  if ($('cloudProvider')) $('cloudProvider').value = provider;
-  if (els.apiKey) els.apiKey.value = anthKey;
-  if ($('openaiKey')) $('openaiKey').value = openaiKey;
-  if ($('geminiKey')) $('geminiKey').value = geminiKey;
-  const gm = $('geminiModel');
-  if (gm) {
-    gm.replaceChildren(...GEMINI_MODELS.map((m) => new Option(m.label, m.id)));
-    gm.value = await getGeminiModel();
-  }
-  showProviderKeyInput(provider);
-  // Setup guide is Anthropic-only — auto-expand only when Anthropic
-  // is active AND its key is missing.
+  const provider = await getCloudProvider();
+  const info = providerInfo(provider);
+  els.cloudProvider.value = provider;
+  els.providerKey.value = await getProviderKey(provider);
+  els.providerKey.type = 'password';
+  els.revealKey.textContent = 'Show';
+  els.providerKey.placeholder = info.keyHint;
+  els.providerKeyLabel.textContent = `${info.label} API key`;
+  els.providerKeyLink.href = info.keyUrl;
+  els.providerModelRow.hidden = info.api === 'anthropic';
+  els.providerModel.value = await getProviderModel(provider);
+  els.providerModelList.replaceChildren();
   if (els.anthropicSetup) {
-    els.anthropicSetup.open = provider === 'anthropic' && !anthKey;
     els.anthropicSetup.hidden = provider !== 'anthropic';
+    els.anthropicSetup.open = provider === 'anthropic' && !els.providerKey.value;
   }
 }
 
-$('cloudProvider')?.addEventListener('change', async (e) => {
-  const provider = e.target.value;
-  await setCloudProvider(provider);
-  showProviderKeyInput(provider);
-  if (els.anthropicSetup) {
-    els.anthropicSetup.open = provider === 'anthropic' && !(await getApiKey());
-    els.anthropicSetup.hidden = provider !== 'anthropic';
-  }
-  flash(els.keyStatus, `Switched to ${provider === 'openai' ? 'OpenAI' : provider === 'gemini' ? 'Gemini' : 'Anthropic'}.`);
-});
-
-$('geminiModel')?.addEventListener('change', async (e) => {
-  await setGeminiModel(e.target.value);
-  flash(els.keyStatus, 'Gemini model saved.');
+els.cloudProvider.addEventListener('change', async (e) => {
+  await setCloudProvider(e.target.value);
+  await loadKey();
+  flash(els.keyStatus, `Switched to ${providerInfo(e.target.value).label}.`);
 });
 
 els.saveKey.addEventListener('click', async () => {
-  await Promise.all([
-    setApiKey(($('apiKey')?.value || '').trim()),
-    setOpenAIKey(($('openaiKey')?.value || '').trim()),
-    setGeminiKey(($('geminiKey')?.value || '').trim()),
-  ]);
+  const provider = els.cloudProvider.value;
+  await setProviderKey(provider, els.providerKey.value.trim());
+  if (providerInfo(provider).api !== 'anthropic') await setProviderModel(provider, els.providerModel.value);
   flash(els.keyStatus, 'Saved.');
-  // Once the active provider's key is present, collapse the Anthropic
-  // setup guide (only meaningful when Anthropic is active).
-  const provider = await getCloudProvider();
-  if (els.anthropicSetup && provider === 'anthropic' && els.apiKey.value) {
-    els.anthropicSetup.open = false;
-  }
+  if (els.anthropicSetup && els.providerKey.value) els.anthropicSetup.open = false;
 });
 
-els.revealKey.addEventListener('click', async () => {
-  const provider = await getCloudProvider();
-  const input = $(providerKeyInputId(provider));
-  if (!input) return;
-  const isPw = input.type === 'password';
-  input.type = isPw ? 'text' : 'password';
+els.testKey.addEventListener('click', () => {
+  testProviderKey(els.cloudProvider.value, els.providerKey.value.trim(),
+    { model: els.providerModel, list: els.providerModelList, status: els.keyStatus });
+});
+
+els.revealKey.addEventListener('click', () => {
+  const isPw = els.providerKey.type === 'password';
+  els.providerKey.type = isPw ? 'text' : 'password';
   els.revealKey.textContent = isPw ? 'Hide' : 'Show';
 });
 
@@ -496,13 +461,9 @@ els.saveNegativeKeywords.addEventListener('click', async () => {
   flash(els.negativeKeywordsStatus, 'Saved.');
 });
 
-// Re-open the install-time welcome page. No side effects on onboarding.done
-// so users can re-open as many times as they like.
-els.openWelcome?.addEventListener('click', () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') });
-});
+// Re-run the setup wizard from the first step.
 $('openSetupWizard')?.addEventListener('click', () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL('welcome/setup.html') });
+  chrome.tabs.create({ url: chrome.runtime.getURL('welcome/setup.html#start') });
 });
 
 // ---------- Tip prompts toggle ----------
@@ -849,7 +810,7 @@ async function loadModels() {
     span.textContent = feature;
     const select = document.createElement('select');
     select.dataset.feature = feature;
-    for (const opt of MODEL_OPTIONS) {
+    for (const opt of new Set([...MODEL_OPTIONS, model])) { // keep a saved older model listed
       const o = document.createElement('option');
       o.value = opt;
       o.textContent = opt;
@@ -879,7 +840,7 @@ els.resetModels.addEventListener('click', async () => {
 
 els.diagnostic.addEventListener('click', async () => {
   els.diagnostic.disabled = true;
-  els.diagnosticOutput.textContent = 'Contacting api.anthropic.com…';
+  els.diagnosticOutput.textContent = 'Contacting your AI provider…';
   try {
     const response = await chrome.runtime.sendMessage({ type: 'diagnostic' });
     if (response?.ok) {
@@ -1058,78 +1019,10 @@ els.importBackup.addEventListener('change', async () => {
 
 initPromptModal();
 
-// Setup-helper panel — one row per required field, checked off when
-// the corresponding textarea has content. Refreshes on every save so
-// users see progress land. Auto-hides once everything is filled in.
-const SETUP_STEPS = [
-  { key: 'profile',       label: 'Profile',                 anchor: '#you-about',     testEl: 'profile',      promptKey: 'profile',       required: true  },
-  { key: 'resume',        label: 'Master resume',           anchor: '#you-materials', testEl: 'resume',       promptKey: 'resume',        required: true  },
-  { key: 'samples',       label: 'Writing samples',         anchor: '#you-materials', testEl: 'samples',      promptKey: 'samples',       required: false },
-  { key: 'prepQuestions', label: 'Question Prep questions', anchor: '#you-materials', testEl: 'prepQuestions', promptKey: 'prepQuestions', required: false },
-];
-
-function fieldHasContent(elId) {
-  const el = $(elId);
-  if (!el) return false;
-  const val = String(el.value || '').trim();
-  if (!val) return false;
-  // Discard the shipped placeholder so users aren't misled into thinking
-  // Profile is "done" when it still says the default "Write a 2-sentence
-  // positioning: ..." template text.
-  if (/^Write a 2-sentence positioning:/i.test(val)) return false;
-  // Legacy — earlier default started with "[Replace this...]"; keep the
-  // check so users who reset before this change still see the callout.
-  if (/^\[Replace this with your own profile/i.test(val)) return false;
-  return true;
-}
-
-function refreshSetupHelper() {
-  const panel = $('setupHelper');
-  const list = $('setupHelperList');
-  if (!panel || !list) return;
-  list.innerHTML = '';
-  let anyMissing = false;
-  for (const step of SETUP_STEPS) {
-    const done = fieldHasContent(step.testEl);
-    if (!done && step.required) anyMissing = true;
-    const li = document.createElement('li');
-    li.dataset.done = done ? 'true' : 'false';
-    if (done) {
-      li.textContent = `${step.label}: ready`;
-    } else {
-      const link = document.createElement('a');
-      link.href = step.anchor;
-      link.textContent = step.label;
-      li.appendChild(link);
-      const rest = document.createElement('span');
-      rest.textContent = step.required
-        ? ': required. Click ✨ Get AI prompt next to the field.'
-        : ': optional, but the Bait analyses get much better with it.';
-      li.appendChild(rest);
-    }
-    list.appendChild(li);
-  }
-  // Show whenever any required field is missing, OR any optional one
-  // is empty (nudge, don't shame — the copy tells the difference).
-  const anyEmpty = SETUP_STEPS.some((s) => !fieldHasContent(s.testEl));
-  panel.hidden = !anyEmpty;
-}
-
-// Hook refresh into every save button — the input's own storage roundtrip
-// isn't observable, so re-check after each explicit save action.
-['saveProfile', 'saveResume', 'saveSamples', 'savePrepQuestions', 'resetProfile', 'resetPrepQuestions'].forEach((id) => {
-  $(id)?.addEventListener('click', () => {
-    // Wait a tick so the save handler's own textarea updates have
-    // committed before we test values.
-    setTimeout(() => refreshSetupHelper(), 100);
-  });
-});
-
 // ---------- Init ----------
 
 (async () => {
   await Promise.all([loadKey(), loadProfile(), loadResume(), loadCandidateHeader(), loadComp(), loadSamples(), loadPrepQuestions(), loadNegativeKeywords(), loadWorkLocations(), loadKnowledge(), loadAutoAnalyze(), loadCompanySiteLookup(), loadJawbarDisplay(), loadStrictFacts(), loadDocSettings(), loadShortcuts(), loadApplicationProfile(), loadModels(), loadUsage(), loadActivity()]);
   renderProfileStrength();
   refreshOllamaStatus();
-  refreshSetupHelper();
 })();

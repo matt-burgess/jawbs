@@ -1,4 +1,4 @@
-import { getDocumentSettings, getApiKey, getOpenAIKey, getGeminiKey, getCloudProvider, getContactEmail, getContactPhone, getContactLocation, getCompTargets, getApplicationProfile, getCandidateName, getCandidateTagline, getShowSearchBar, getShowCosts, safeExternalUrl, defaultSearchName, condenseKeywords, freshSearchUrl } from '../lib/store.js';
+import { getDocumentSettings, getProviderKey, getCloudProvider, getContactEmail, getContactPhone, getContactLocation, getCompTargets, getApplicationProfile, getCandidateName, getCandidateTagline, getShowSearchBar, getShowCosts, safeExternalUrl, defaultSearchName, condenseKeywords, freshSearchUrl } from '../lib/store.js';
 import { initQuickFill } from '../lib/contactFill.js';
 import { estimateCostUsd, formatUsd } from '../lib/pricing.js';
 import { normalizeStatus, statusLabel, STATUS_ORDER } from '../lib/statuses.js';
@@ -2950,6 +2950,10 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 
 initQuickFill();
 chrome.storage.onChanged.addListener((changes) => {
+  // A key added in setup or Settings clears the "Set up AI" notice.
+  if (Object.keys(changes).some((k) => /ApiKey$|^settings\.cloudProvider$/.test(k))) {
+    renderKeyNotice().catch(() => {});
+  }
   // peopleFollowing changes when the user visits a LinkedIn profile.
   // The people-stats badge doesn't depend on the follow map (just
   // counts), so we cache the update but skip the re-render — the
@@ -3080,6 +3084,29 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.url) loadForActiveTab();
 });
 
+// "Set up AI" notice while the active provider has no key. Re-run when
+// a key or the provider changes, so adding one in setup clears it.
+async function renderKeyNotice() {
+  const activeKey = await getProviderKey(await getCloudProvider());
+  els.noticeSlot.querySelector('[data-key-notice]')?.remove();
+  if (!activeKey) {
+    els.statusText.textContent = '';
+    els.noticeSlot.append(h('div', { class: 'jc-notice', dataset: { tone: 'info', keyNotice: '' } },
+      h('div', { class: 'jc-notice__body' },
+        h('span', { class: 'jc-notice__title' }, 'Set up AI to analyze jobs'),
+        h('span', {}, "Jawbs needs an AI key. Google Gemini and GitHub Models have free options with no credit card needed. Nothing leaves your browser until you add one."),
+        h('button', {
+          class: 'jc-btn', 'data-variant': 'primary', 'data-size': 'sm', type: 'button',
+          style: 'align-self:flex-start',
+          onClick: () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome/setup.html#ai') }),
+        }, 'Set up AI'),
+      )
+    ));
+  } else {
+    els.statusText.textContent = 'API key present. Ready.';
+  }
+}
+
 async function init() {
   // Tag the panel so you can confirm fresh code loaded (visible in DevTools).
   console.info('[Jawbs] Panel init · v0.8.0 · per-tab job state');
@@ -3111,33 +3138,7 @@ async function init() {
 
   // Check whichever provider is currently active. Nothing leaves the
   // browser until the user provides a key for their chosen cloud AI.
-  const [provider, anthKey, oaKey, gmKey] = await Promise.all([
-    getCloudProvider(),
-    getApiKey(),
-    getOpenAIKey(),
-    getGeminiKey(),
-  ]);
-  const activeKey = provider === 'openai' ? oaKey : provider === 'gemini' ? gmKey : anthKey;
-  if (!activeKey) {
-    const providerLabel = provider === 'openai' ? 'OpenAI'
-                        : provider === 'gemini' ? 'Google Gemini'
-                        : 'Anthropic';
-    els.statusText.textContent = '';
-    els.noticeSlot.innerHTML = '';
-    els.noticeSlot.append(h('div', { class: 'jc-notice', dataset: { tone: 'info' } },
-      h('div', { class: 'jc-notice__body' },
-        h('span', { class: 'jc-notice__title' }, 'API key required'),
-        h('span', {}, `Add an ${providerLabel} API key to run analyses, or switch to a different provider in Settings. Nothing leaves your browser until you do.`),
-        h('button', {
-          class: 'jc-btn', 'data-variant': 'primary', 'data-size': 'sm', type: 'button',
-          style: 'align-self:flex-start',
-          onClick: () => chrome.runtime.openOptionsPage(),
-        }, 'Open settings'),
-      )
-    ));
-  } else {
-    els.statusText.textContent = 'API key present. Ready.';
-  }
+  await renderKeyNotice();
 
   refreshArchiveCount();
   refreshUsageStrip();

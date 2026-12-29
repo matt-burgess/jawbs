@@ -475,3 +475,17 @@
   padding-top: var(--jc-2);
   border-top: 1px solid var(--jc-border);
 }
+
+/* AI step: free Gemini vs paid Claude / ChatGPT. */
+.setup-choice { display: grid; gap: var(--jc-3); }
+.setup-choice__card {
+  display: flex; gap: var(--jc-3); align-items: flex-start;
+  padding: var(--jc-3) var(--jc-4);
+  border: 1px solid var(--jc-border);
+  border-radius: var(--jc-radius);
+  cursor: pointer;
+}
+.setup-choice__card:has(input:checked) { border-color: var(--jc-accent-line); background: var(--jc-surface-2); }
+.setup-choice__card input { margin-top: 3px; }
+.setup-choice__desc { display: block; margin-top: 4px; color: var(--jc-text-2); font-size: var(--jc-text-sm); }
+.setup-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; color: var(--jc-text-2); }

@@ -46,4 +46,7 @@ test('friendlyAiError maps the common statuses', () => {
   assert.match(friendlyAiError(429), /rate-limiting/);
   assert.match(friendlyAiError(503), /trouble/);
   assert.equal(friendlyAiError(400), null);
+  const day = friendlyAiError(429, 'Quota exceeded for metric: generate_content_free_tier_requests [{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]');
+  assert.match(day, /today's free Gemini allowance.*midnight Pacific.*billing/);
+  assert.match(friendlyAiError(429, '[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]'), /free tier allows only a few requests a minute/);
 });

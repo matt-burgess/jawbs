@@ -28,7 +28,7 @@
   ],
   "optional_host_permissions": ["https://*/*"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://www.linkedin.com https://freehire.me http://localhost:11434"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://openrouter.ai https://models.github.ai https://api.groq.com https://www.linkedin.com https://freehire.me http://localhost:11434"
   },
   "background": {
     "service_worker": "service-worker.js",
